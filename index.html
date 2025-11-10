@@ -1,0 +1,646 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Aplikasi Evaluator Desain AI</title>
+    <!-- Memuat Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Memuat ikon (Heroicons) -->
+    <script type="module" src="https://unpkg.com/ionicons@5.5.2/dist/ionicons/ionicons.esm.js"></script>
+    <script nomodule src="https://unpkg.com/ionicons@5.5.2/dist/ionicons/ionicons.js"></script>
+    
+    <!-- Pustaka Baru untuk PDF -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+
+    <style>
+        /* Menggunakan font Inter */
+        body {
+            font-family: 'Inter', sans-serif;
+        }
+        /* Style kustom untuk dropzone highlight */
+        .dropzone-active {
+            border-color: #2563eb; /* blue-600 */
+            background-color: #eff6ff; /* blue-50 */
+        }
+        /* Animasi spinner sederhana */
+        .spinner {
+            border-top-color: #3b82f6;
+            animation: spin 1s linear infinite;
+        }
+        @keyframes spin {
+            to {
+                transform: rotate(360deg);
+            }
+        }
+        /* Animasi "menari" untuk tombol */
+        @keyframes pulse-shadow {
+            0%, 100% {
+                transform: scale(1);
+                box-shadow: 0 4px 6px -1px rgba(59, 130, 246, 0.3), 0 2px 4px -2px rgba(59, 130, 246, 0.3);
+            }
+            50% {
+                transform: scale(1.02);
+                box-shadow: 0 10px 15px -3px rgba(59, 130, 246, 0.4), 0 4px 6px -4px rgba(59, 130, 246, 0.4);
+            }
+        }
+        /* Terapkan animasi hanya saat tombol aktif */
+        #analyzeButton:not(:disabled) {
+            animation: pulse-shadow 2.5s infinite;
+        }
+    </style>
+</head>
+<body class="bg-gray-100 min-h-screen flex items-center justify-center p-4 sm:p-8">
+
+    <div class="bg-white w-full max-w-3xl p-6 sm:p-10 rounded-2xl shadow-xl transition-all relative">
+        
+        <!-- Tombol Pengaturan (Gear Icon) -->
+        <div id="settingsIcon" class="absolute top-4 right-4 sm:top-6 sm:right-6 text-gray-400 hover:text-blue-600 cursor-pointer transition-colors duration-200 z-10">
+            <ion-icon name="settings-outline" class="text-3xl"></ion-icon>
+        </div>
+
+        <!-- Judul Aplikasi -->
+        <div class="text-center mb-8">
+            <h1 class="text-3xl sm:text-4xl font-bold text-gray-800">Evaluator Desain AI</h1>
+            <p class="text-gray-600 mt-2 text-lg">Unggah desain Anda untuk mendapatkan analisis ahli.</p>
+        </div>
+
+        <!-- Dropzone untuk Upload File -->
+        <div id="dropZone" class="border-2 border-dashed border-gray-300 rounded-xl p-8 sm:p-12 text-center cursor-pointer hover:border-blue-500 transition-all duration-300">
+            <input type="file" id="fileInput" class="hidden" accept="image/png, image/jpeg, image/webp, video/mp4, video/webm, video/quicktime">
+            <div class="flex flex-col items-center">
+                <ion-icon name="cloud-upload-outline" class="text-5xl text-gray-400 mb-4"></ion-icon>
+                <p class="text-xl font-semibold text-gray-700">Tarik & Lepas File Anda Di Sini</p>
+                <p class="text-gray-500 mt-1">atau <span class="text-blue-600 font-medium">klik untuk memilih file</span></p>
+                <p class="text-xs text-gray-400 mt-4">Mendukung gambar (PNG, JPG) dan video (MP4, WEBM - maks 4MB)</p>
+            </div>
+        </div>
+
+        <!-- Area Pratinjau Media -->
+        <div id="previewContainer" class="mt-6 hidden">
+            <p class="font-medium text-gray-700 mb-2">Pratinjau Media:</p>
+            <img id="imagePreview" src="" alt="Pratinjau Gambar" class="w-full max-h-96 object-contain rounded-lg border border-gray-200 p-2 bg-gray-50 hidden">
+            <video id="videoPreview" src="" alt="Pratinjau Video" class="w-full max-h-96 object-contain rounded-lg border border-gray-200 p-2 bg-gray-50 hidden" controls></video>
+        </div>
+
+        <!-- Tombol Analisis -->
+        <button id="analyzeButton" class="w-full bg-blue-600 text-white font-bold py-3 px-6 rounded-lg mt-8 text-lg hover:bg-blue-700 hover:scale-[1.02] active:scale-[0.98] transition-all duration-300 shadow-lg disabled:bg-gray-400 disabled:cursor-not-allowed disabled:shadow-none disabled:scale-100" disabled>
+            Analisis Desain Ini
+        </button>
+
+        <!-- Indikator Loading -->
+        <div id="loader" class="mt-8 flex-col items-center justify-center hidden">
+            <div class="spinner w-12 h-12 border-4 border-gray-200 rounded-full"></div>
+            <p class="text-gray-600 mt-4">AI sedang menganalisis desain Anda... Ini mungkin perlu waktu sejenak.</p>
+        </div>
+
+        <!-- Kontainer Hasil Analisis -->
+        <div id="resultsContainer" class="mt-10 hidden">
+            <h2 class="text-2xl font-bold text-gray-800 mb-4">Hasil Analisis AI</h2>
+            <div id="analysisOutput" class="bg-gray-50 p-6 rounded-lg border border-gray-200 whitespace-pre-wrap text-gray-700 leading-relaxed">
+                <!-- Hasil dari AI akan ditampilkan di sini -->
+            </div>
+            
+            <!-- Tombol Ekspor PDF Baru -->
+            <button id="exportPdfButton" class="w-full bg-green-600 text-white font-bold py-2 px-4 rounded-lg mt-6 hover:bg-green-700 transition-all duration-300 disabled:bg-gray-400">
+                Ekspor ke PDF
+            </button>
+        </div>
+
+        <!-- Pesan Error -->
+        <div id="errorMessage" class="mt-6 p-4 bg-red-100 text-red-700 border border-red-200 rounded-lg text-center hidden">
+            <!-- Pesan error akan ditampilkan di sini -->
+        </div>
+
+    </div>
+
+    <!-- Modal Pengaturan API Key -->
+    <div id="settingsModal" class="fixed inset-0 z-50 flex items-center justify-center bg-black bg-opacity-50 backdrop-blur-sm hidden">
+        <div id="modalCard" class="bg-white rounded-2xl shadow-xl w-full max-w-md p-6 mx-4 transition-all transform scale-95 opacity-0" style="transition: all 0.2s ease-out;">
+            <div class="flex justify-between items-center mb-4">
+                <h3 class="text-xl font-bold text-gray-800">Pengaturan API Key</h3>
+                <button id="closeModalButton" class="text-gray-400 hover:text-gray-700">
+                    <ion-icon name="close-outline" class="text-3xl"></ion-icon>
+                </button>
+            </div>
+            <p class="text-gray-600 mb-4">Masukkan kunci API Gemini Anda. Kunci akan disimpan dengan aman di browser Anda.</p>
+            <div>
+                <label for="apiKeyInput" class="block text-sm font-medium text-gray-700 mb-1">Kunci API Anda:</label>
+                <input type="password" id="apiKeyInput" class="w-full px-3 py-2 border border-gray-300 rounded-lg shadow-sm focus:outline-none focus:ring-2 focus:ring-blue-500" placeholder="Masukkan kunci API di sini">
+            </div>
+            <button id="saveApiKeyButton" class="w-full bg-blue-600 text-white font-bold py-2 px-4 rounded-lg mt-6 hover:bg-blue-700 transition-all duration-300">
+                Simpan
+            </button>
+        </div>
+    </div>
+
+
+    <script>
+        // --- Referensi Elemen DOM ---
+        const dropZone = document.getElementById('dropZone');
+        const fileInput = document.getElementById('fileInput');
+        const previewContainer = document.getElementById('previewContainer');
+        const imagePreview = document.getElementById('imagePreview');
+        const videoPreview = document.getElementById('videoPreview'); // Baru
+        const analyzeButton = document.getElementById('analyzeButton');
+        const loader = document.getElementById('loader');
+        const resultsContainer = document.getElementById('resultsContainer');
+        const analysisOutput = document.getElementById('analysisOutput');
+        const errorMessage = document.getElementById('errorMessage');
+        const exportPdfButton = document.getElementById('exportPdfButton'); // Baru
+        // --- Elemen Baru untuk Modal ---
+        const settingsIcon = document.getElementById('settingsIcon');
+        const settingsModal = document.getElementById('settingsModal');
+        const closeModalButton = document.getElementById('closeModalButton');
+        const saveApiKeyButton = document.getElementById('saveApiKeyButton');
+        const apiKeyInput = document.getElementById('apiKeyInput');
+        const modalOverlay = document.getElementById('settingsModal');
+        const modalCard = document.getElementById('modalCard');
+
+
+        // --- Variabel State ---
+        let currentFile = null;
+        let base64Data = null;
+        let mimeType = null;
+        let userApiKey = ''; // Variabel untuk menyimpan API key
+
+        // --- Muat API Key saat DOM siap ---
+        document.addEventListener('DOMContentLoaded', () => {
+            userApiKey = localStorage.getItem('geminiApiKey') || '';
+            if (userApiKey) {
+                apiKeyInput.value = userApiKey;
+            }
+        });
+
+        // --- Event Listener untuk Tombol Ekspor PDF ---
+        exportPdfButton.addEventListener('click', exportToPDF);
+
+        // --- Event Listener untuk Modal Pengaturan ---
+        function showModal() {
+            apiKeyInput.value = localStorage.getItem('geminiApiKey') || ''; // Selalu update saat dibuka
+            settingsModal.classList.remove('hidden');
+            // Efek animasi
+            setTimeout(() => {
+                modalCard.classList.remove('scale-95', 'opacity-0');
+                modalCard.classList.add('scale-100', 'opacity-100');
+            }, 10);
+        }
+
+        function hideModal() {
+            modalCard.classList.add('scale-95', 'opacity-0');
+            modalCard.classList.remove('scale-100', 'opacity-100');
+            setTimeout(() => {
+                settingsModal.classList.add('hidden');
+            }, 200);
+        }
+
+        settingsIcon.addEventListener('click', showModal);
+        closeModalButton.addEventListener('click', hideModal);
+
+        // Klik di luar kartu modal (di overlay) akan menutupnya
+        modalOverlay.addEventListener('click', (e) => {
+            if (e.target === modalOverlay) { // Hanya jika klik di overlay, bukan di kartu
+                hideModal();
+            }
+        });
+
+        saveApiKeyButton.addEventListener('click', () => {
+            userApiKey = apiKeyInput.value;
+            localStorage.setItem('geminiApiKey', userApiKey);
+            
+            // UI Feedback
+            saveApiKeyButton.textContent = 'Tersimpan!';
+            saveApiKeyButton.classList.add('bg-green-600', 'hover:bg-green-700');
+            saveApiKeyButton.classList.remove('bg-blue-600', 'hover:bg-blue-700');
+
+            setTimeout(() => {
+                hideModal();
+                // Reset tombol setelah modal tertutup
+                setTimeout(() => {
+                    saveApiKeyButton.textContent = 'Simpan';
+                    saveApiKeyButton.classList.remove('bg-green-600', 'hover:bg-green-700');
+                    saveApiKeyButton.classList.add('bg-blue-600', 'hover:bg-blue-700');
+                }, 200);
+            }, 1200);
+        });
+
+
+        // --- Event Listener untuk Dropzone ---
+        dropZone.addEventListener('click', () => fileInput.click());
+
+        dropZone.addEventListener('dragover', (e) => {
+            e.preventDefault();
+            dropZone.classList.add('dropzone-active');
+        });
+
+        dropZone.addEventListener('dragleave', (e) => {
+            e.preventDefault();
+            dropZone.classList.remove('dropzone-active');
+        });
+
+        dropZone.addEventListener('drop', (e) => {
+            e.preventDefault();
+            dropZone.classList.remove('dropzone-active');
+            const files = e.dataTransfer.files;
+            if (files.length > 0) {
+                handleFile(files[0]);
+            }
+        });
+
+        // --- Event Listener untuk Input File ---
+        fileInput.addEventListener('change', (e) => {
+            const files = e.target.files;
+            if (files.length > 0) {
+                handleFile(files[0]);
+            }
+        });
+
+        // --- Fungsi untuk Menangani File yang Dipilih ---
+        function handleFile(file) {
+            // Reset UI
+            resetUI();
+
+            // Validasi tipe file (gambar atau video)
+            if (!file.type.startsWith('image/') && !file.type.startsWith('video/')) {
+                displayError('Jenis file tidak didukung. Harap unggah file gambar atau video.');
+                fileInput.value = ''; // Reset input
+                return;
+            }
+
+            // Validasi ukuran file video
+            if (file.type.startsWith('video/') && file.size > 4 * 1024 * 1024) { // 4MB
+                displayError('File video terlalu besar. Ukuran maksimal adalah 4MB untuk analisis.');
+                fileInput.value = ''; // Reset input
+                return;
+            }
+
+            currentFile = file;
+            mimeType = file.type;
+
+            // Membaca file sebagai Data URL (base64)
+            const reader = new FileReader();
+            reader.onload = (e) => {
+                const dataUrl = e.target.result;
+                
+                // Tampilkan pratinjau yang sesuai
+                if (mimeType.startsWith('image/')) {
+                    imagePreview.src = dataUrl;
+                    imagePreview.classList.remove('hidden');
+                    videoPreview.classList.add('hidden');
+                } else if (mimeType.startsWith('video/')) {
+                    videoPreview.src = dataUrl;
+                    videoPreview.classList.remove('hidden');
+                    imagePreview.classList.add('hidden');
+                }
+                previewContainer.classList.remove('hidden');
+                
+                // Ekstrak data base64 murni
+                base64Data = dataUrl.split(',')[1];
+                
+                // Aktifkan tombol analisis
+                analyzeButton.disabled = false;
+            };
+            reader.onerror = () => {
+                displayError('Gagal membaca file.');
+            };
+            reader.readAsDataURL(file);
+        }
+
+        // --- Event Listener untuk Tombol Analisis ---
+        analyzeButton.addEventListener('click', () => {
+            if (!base64Data || !mimeType) {
+                displayError('File tidak valid. Harap unggah ulang.');
+                return;
+            }
+            
+            // Tampilkan loader dan sembunyikan UI lain
+            loader.classList.remove('hidden');
+            loader.classList.add('flex'); // Tampilkan sebagai flex
+            resultsContainer.classList.add('hidden');
+            errorMessage.classList.add('hidden');
+            analyzeButton.disabled = true;
+
+            // Panggil Gemini API
+            callGeminiAPI();
+        });
+
+        // --- Fungsi untuk Memanggil Gemini API (Image Understanding) ---
+        async function callGeminiAPI() {
+            // Kunci API (dibiarkan kosong sesuai instruksi) -> Diubah
+            const apiKey = userApiKey || ""; // Gunakan kunci yang disimpan pengguna
+            
+            // --- FIX: Memperbaiki typo 'generativelangugeneralanguage' menjadi 'generativelanguage' ---
+            const apiUrl = `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash-preview-09-2025:generateContent?key=${apiKey}`;
+
+            // --- Persona AI untuk Gambar ---
+            const systemPromptImage = `Anda adalah seorang ahli analis desain grafis dan visual senior dengan pengalaman lebih dari 10 tahun dan predikat sangat memuaskan. Tugas Anda adalah memberikan evaluasi yang mendalam, kritis, dan konstruktif terhadap file gambar yang diunggah. 
+            
+            Fokus pada aspek-aspek kunci berikut:
+            1.  **Komposisi & Tata Letak:** Keseimbangan, aturan pertiga, aliran mata, hierarki visual, dan penggunaan ruang negatif.
+            2.  **Palet Warna:** Harmoni warna, kontras, psikologi warna, dan keterbacaan.
+            3.  **Tipografi:** Pemilihan font, keterbacaan (readability & legibility), kerning, leading, dan hierarki teks.
+            4.  **Pesan & Konsep:** Seberapa efektif desain ini menyampaikan tujuannya? Apakah konsepnya kuat dan orisininal?
+            5.  **Kualitas Eksekusi:** Kebersihan desain, penggunaan elemen grafis, dan perhatian terhadap detail.
+            
+            Berikan analisis Anda dalam format poin-poin yang jelas. Akhiri dengan memberikan 3-5 poin spesifik dan dapat ditindaklanjuti untuk perbaikan. Gunakan bahasa yang profesional, mendalam, namun mudah dipahami.
+            
+            PENTING: Saat Anda memberikan analisis, JANGAN gunakan simbol markdown seperti #, *, atau - untuk membuat daftar. Sebagai gantinya, gunakan tag HTML untuk penekanan. Gunakan tag '<strong>' untuk poin-poin utama (misal: '<strong>Komposisi:</strong>') dan tag '<em>' untuk menyoroti istilah tertentu. Susun respons Anda sebagai paragraf alami yang mengalir.`;
+            
+            // --- Persona AI untuk Video ---
+            const systemPromptVideo = `Anda adalah seorang ahli analis videografi dan motion graphics senior dengan pengalaman lebih dari 10 tahun dan predikat sangat memuaskan. Tugas Anda adalah memberikan evaluasi yang mendalam, kritis, dan konstruktif terhadap file video yang diunggah. 
+            
+            Fokus pada aspek-aspek kunci berikut:
+            1.  **Penceritaan (Storytelling):** Apakah video ini memiliki narasi yang jelas? Bagaimana alur (pacing) dan ritme editingnya?
+            2.  **Sinematografi & Komposisi:** Pengambilan gambar (shot composition), pergerakan kamera, pencahayaan, dan grading warna.
+            3.  **Editing & Transisi:** Kualitas potongan, penggunaan transisi, dan seberapa mulus alirannya.
+            4.  **Audio & Suara:** Kualitas audio, penggunaan musik latar (soundtrack), dan desain suara (sound design).
+            5.  **Grafis & Efek (jika ada):** Kualitas motion graphics, teks, dan efek visual.
+            
+            Berikan analisis Anda dalam format paragraf alami. JANGAN gunakan markdown (#, *, -). Gunakan tag '<strong>' untuk poin-poin utama (misal: '<strong>Penceritaan:</strong>') dan tag '<em>' untuk menyoroti istilah. Akhiri dengan 3-5 poin spesifik untuk perbaikan.`;
+
+            // Pilih prompt yang relevan
+            const selectedPrompt = mimeType.startsWith('image/') ? systemPromptImage : systemPromptVideo;
+
+            // Prompt Pengguna
+            const userPrompt = mimeType.startsWith('image/') ? "Tolong berikan analisis ahli Anda untuk gambar desain ini." : "Tolong berikan analisis ahli Anda untuk file video ini.";
+
+            const payload = {
+                contents: [{
+                    parts: [
+                        { text: userPrompt },
+                        {
+                            inlineData: {
+                                mimeType: mimeType,
+                                data: base64Data
+                            }
+                        }
+                    ]
+                }],
+                systemInstruction: {
+                    parts: [{ text: selectedPrompt }] // Gunakan prompt yang dipilih
+                }
+            };
+
+            try {
+                // Menggunakan fetch dengan logika retry
+                const response = await fetchWithRetry(apiUrl, {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/json'
+                    },
+                    body: JSON.stringify(payload)
+                });
+
+                const result = await response.json();
+
+                if (result.candidates && result.candidates.length > 0) {
+                    const text = result.candidates[0].content.parts[0].text;
+                    displayResults(text);
+                } else {
+                    displayError('AI tidak memberikan respons yang valid. Coba lagi.');
+                }
+
+            } catch (error) {
+                console.error('Error calling Gemini API:', error);
+                displayError('Terjadi kesalahan saat menghubungi AI. Pastikan koneksi internet Anda stabil dan coba lagi.');
+            } finally {
+                // Sembunyikan loader dan aktifkan kembali tombol
+                loader.classList.add('hidden');
+                loader.classList.remove('flex');
+                analyzeButton.disabled = false;
+            }
+        }
+
+        // --- Fungsi Helper untuk Fetch dengan Exponential Backoff ---
+        async function fetchWithRetry(url, options, retries = 3, delay = 1000) {
+            try {
+                const response = await fetch(url, options);
+                if (!response.ok) {
+                    // Jika response tidak ok (misal: 429 Too Many Requests), lempar error untuk retry
+                    throw new Error(`HTTP error! status: ${response.status}`);
+                }
+                return response;
+            } catch (error) {
+                if (retries > 0) {
+                    // Jangan log retry ke console
+                    await new Promise(res => setTimeout(res, delay));
+                    return fetchWithRetry(url, options, retries - 1, delay * 2); // Double delay
+                } else {
+                    // Jika sudah tidak ada retry, lempar error terakhir
+                    throw error;
+                }
+            }
+        }
+
+        // --- Fungsi Helper UI ---
+        function resetUI() {
+            resultsContainer.classList.add('hidden');
+            errorMessage.classList.add('hidden');
+            loader.classList.add('hidden');
+            loader.classList.remove('flex');
+            previewContainer.classList.add('hidden');
+            imagePreview.src = '';
+            videoPreview.src = ''; // Baru
+            imagePreview.classList.add('hidden'); // Baru
+            videoPreview.classList.add('hidden'); // Baru
+            analyzeButton.disabled = true;
+            exportPdfButton.classList.add('hidden'); // Sembunyikan tombol PDF
+            base64Data = null;
+            mimeType = null;
+            currentFile = null;
+        }
+
+        function displayError(message) {
+            errorMessage.textContent = message;
+            errorMessage.classList.remove('hidden');
+        }
+
+        // --- Fungsi baru untuk memformat respons AI ---
+        function formatAIResponse(text) {
+            // Fungsi ini sebagai jaring pengaman jika AI lupa dan masih mengirim markdown
+            let html = text
+                .replace(/\*\*(.*?)\*\*/g, '<strong>$1</strong>') // Ganti **bold** -> <strong>
+                .replace(/\*(.*?)\*/g, '<em>$1</em>');     // Ganti *italic* -> <em>
+            
+            // Kita tidak mengganti \n dengan <br> karena CSS 'whitespace-pre-wrap' sudah menanganinya
+            return html;
+        }
+
+        function displayResults(text) {
+            const formattedText = formatAIResponse(text);
+            analysisOutput.innerHTML = formattedText; // Diubah dari .textContent ke .innerHTML
+            resultsContainer.classList.remove('hidden');
+            exportPdfButton.classList.remove('hidden'); // Tampilkan tombol PDF
+            exportPdfButton.disabled = false;
+            exportPdfButton.textContent = 'Ekspor ke PDF';
+        }
+
+        // --- Fungsi Baru untuk Ekspor PDF ---
+        async function exportToPDF() {
+            exportPdfButton.disabled = true;
+            exportPdfButton.textContent = 'Membuat PDF...';
+
+            // Muat pustaka jsPDF
+            const { jsPDF } = window.jspdf;
+            const doc = new jsPDF('p', 'mm', 'a4'); // potrait, milimeter, A4
+
+            const margin = 20; // Margin standar (2cm)
+            const pageWidth = doc.internal.pageSize.getWidth();
+            const pageHeight = doc.internal.pageSize.getHeight(); // DEKLARASI PERTAMA (OK)
+            const contentWidth = pageWidth - (margin * 2); // 210mm - 40mm = 170mm
+            let yPos = 20; // Posisi Y vertikal
+
+            // Judul Dokumen
+            doc.setFontSize(18);
+            doc.setFont('helvetica', 'bold');
+            doc.text('Laporan Analisis AI', margin, yPos);
+            yPos += 15;
+
+            // Tambahkan Media (Gambar atau Snapshot Video)
+            doc.setFontSize(12);
+            doc.setFont('helvetica', 'bold');
+            
+            try {
+                if (mimeType.startsWith('image/')) {
+                    doc.text('Media yang Dianalisis (Gambar):', margin, yPos);
+                    yPos += 5;
+                    const img = imagePreview;
+                    const imgProps = doc.getImageProperties(img.src);
+                    
+                    // --- Logika Proporsi Baru ---
+                    const maxImgHeight = 120; // Batas tinggi gambar 12cm
+                    const ratio = imgProps.width / imgProps.height;
+                    
+                    let pdfImgWidth = contentWidth; // Lebar maks
+                    let pdfImgHeight = pdfImgWidth / ratio; // Hitung tinggi berdasarkan rasio
+
+                    // Jika tingginya melebihi batas, hitung ulang berdasarkan tinggi
+                    if (pdfImgHeight > maxImgHeight) {
+                        pdfImgHeight = maxImgHeight;
+                        pdfImgWidth = pdfImgHeight * ratio;
+                    }
+                    
+                    // Pusatkan gambar jika lebarnya kurang dari contentWidth
+                    const xOffset = (contentWidth - pdfImgWidth) / 2;
+
+                    doc.addImage(img.src, imgProps.format, margin + xOffset, yPos, pdfImgWidth, pdfImgHeight);
+                    yPos += pdfImgHeight + 10;
+
+
+                } else if (mimeType.startsWith('video/')) {
+                    doc.text('Media yang Dianalisis (Video - Frame Pratinjau):', margin, yPos);
+                    yPos += 5;
+                    // Ambil snapshot dari video menggunakan html2canvas
+                    const canvas = await html2canvas(videoPreview, { useCORS: true });
+                    const imgData = canvas.toDataURL('image/png');
+                    const imgProps = doc.getImageProperties(imgData);
+
+                    // --- Logika Proporsi Baru ---
+                    const maxVidHeight = 120; // Batas tinggi 12cm
+                    const vidRatio = imgProps.width / imgProps.height;
+                    
+                    let pdfVidWidth = contentWidth;
+                    let pdfVidHeight = pdfVidWidth / vidRatio;
+
+                    if (pdfVidHeight > maxVidHeight) {
+                        pdfVidHeight = maxVidHeight;
+                        pdfVidWidth = pdfVidHeight * vidRatio;
+                    }
+
+                    const xVidOffset = (contentWidth - pdfVidWidth) / 2;
+
+                    doc.addImage(imgData, 'PNG', margin + xVidOffset, yPos, pdfVidWidth, pdfVidHeight);
+                    yPos += pdfVidHeight + 10;
+                }
+            } catch (e) {
+                console.error("Error adding media to PDF:", e);
+                doc.setFont('helvetica', 'normal');
+                doc.setTextColor(255, 0, 0); // Merah
+                doc.text("Gagal memuat pratinjau media.", margin, yPos);
+                doc.setTextColor(0, 0, 0); // Reset warna
+                yPos += 10;
+            }
+
+            // Garis Pemisah
+            doc.setLineWidth(0.5);
+            doc.line(margin, yPos, pageWidth - margin, yPos);
+            yPos += 10;
+
+            // Judul Hasil Analisis
+            doc.setFontSize(12);
+            doc.setFont('helvetica', 'bold');
+            doc.text('Hasil Analisis AI:', margin, yPos);
+            
+            // --- PERBAIKAN TOTAL UNTUK TEKS ACAK-ACAKAN ---
+            // Kita akan mengganti metode 'doc.html' yang tidak stabil
+            // dengan 'doc.text' yang jauh lebih stabil.
+            
+            yPos += 7; // Beri jarak 7mm setelah subjudul
+
+            // Atur font untuk konten analisis
+            doc.setFont('helvetica', 'normal');
+            doc.setFontSize(11); // Ukuran font 11pt
+
+            // Ambil teks mentah. 'textContent' akan mengambil \n (baris baru)
+            // Ini akan menghapus format <strong>/<em> tapi MENJAMIN layout tidak tumpang tindih.
+            const rawText = analysisOutput.textContent; 
+            
+            // Tentukan opsi untuk rendering teks
+            // --- DIHAPUS --- Opsi lama tidak auto-page
+            // const textOptions = {
+            //     maxWidth: contentWidth, // Lebar maks 170mm (210mm - 20mm margin kiri - 20mm margin kanan)
+            //     align: 'left'
+            // };
+            
+            // Render teks. jsPDF akan otomatis menangani word-wrap dan paging.
+            // Kita mulai render di 'margin' (20mm)
+            // --- DIHAPUS --- Panggilan tunggal tidak auto-page
+            // doc.text(rawText, margin, yPos, textOptions);
+
+
+            // --- PERBAIKAN BARU: Paging Teks Manual ---
+            
+            const lineHeight = 6; // Atur tinggi baris 6mm (cukup untuk font 11pt)
+            // --- FIX: Menghapus deklarasi 'pageHeight' yang duplikat ---
+            // const pageHeight = doc.internal.pageSize.getHeight(); // INI YANG ERROR
+            
+            // Tentukan batas bawah halaman (tinggi total - 1.5cm margin bawah)
+            // 'pageHeight' sudah dideklarasikan di awal fungsi
+            const pageBottom = pageHeight - 15; 
+
+            // 1. Pecah teks mentah menjadi baris-baris berdasarkan 'contentWidth'
+            const lines = doc.splitTextToSize(rawText, contentWidth);
+
+            // 2. Loop melalui setiap baris dan cetak
+            lines.forEach(line => {
+                // Cek apakah pencetakan baris ini akan melebihi batas bawah halaman
+                // Kita tambahkan buffer kecil (2mm) untuk keamanan
+                if (yPos + lineHeight + 2 > pageBottom) {
+                    doc.addPage();      // Jika ya, tambahkan halaman baru
+                    yPos = margin;      // Reset posisi Y ke margin atas (20mm)
+                }
+                
+                // Cetak baris saat ini di posisi Y
+                doc.text(line, margin, yPos);
+                
+                // Pindahkan posisi Y ke bawah sejauh tinggi satu baris
+                yPos += lineHeight;
+            });
+            // --- Akhir Perbaikan ---
+
+            // Simpan dokumen
+            doc.save('Analisis_Desain_AI.pdf');
+            
+            // Reset tombol
+            exportPdfButton.disabled = false;
+            exportPdfButton.textContent = 'Ekspor ke PDF';
+            
+            // --- BLOK 'try...catch' DAN 'doc.html' YANG LAMA DIHAPUS SELURUHNYA ---
+            // (Kode dari 'const elementToPrint = ...' sampai '...removeChild(elementToPrint); }' dihapus)
+        }
+
+    </script>
+
+</body>
+</html>
